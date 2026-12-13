@@ -28,6 +28,13 @@ as the `X-Token` header. `GET /api/health` is public.
   `interval`, `start`, `end`, `timestamp`, or `per_scene`. Times are in seconds, the minimum
   interval is 0.001 seconds, and range end is exclusive. Scene-based methods detect scenes
   on demand and save the scene ID, selection score, and selection reason.
+- Smart extraction uses sequential decoding, caches neighbor signatures per scene,
+  and evaluates quality at full resolution. A second sequential reader retrieves
+  the winners for export. On “Cuando llueve” (147.6 s, 64 existing scenes), the PNG
+  extraction benchmark went from 676.2 s to 37.2 s (18.2×), with 64 of 64 timestamps
+  and scores identical. Both runs imported the source by reference into temporary
+  libraries and timed extraction with scene detection excluded. The baseline
+  briefly overlapped other verification runs. The final optimized run ran separately.
 - Detection, extraction, and deduplication return HTTP 202 and a `job_id`.
   Poll `GET /api/jobs/{id}` for status, progress, result, and error. The extraction result
   contains `count`, the number of newly saved frames. Set `FRAMEATLAS_JOB_WORKERS` to configure

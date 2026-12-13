@@ -73,3 +73,27 @@ def test_progress_cancellation_and_retry(video_file: Path) -> None:
     assert extract_frames(video, "interval") == 4
     assert _timestamps(video["id"]) == [0, 1, 2, 3, 4, 5]
 
+
+def test_smart_is_deterministic_within_each_scene(
+    video_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    boundaries = (0.0, 1.03, 1.14, 4.25, 6.0)
+    results: list[list[tuple[float, float | None, str]]] = []
+    for run in range(2):
+        monkeypatch.setenv("FRAMEATLAS_HOME", str(tmp_path / f"smart-{run}"))
+        video = import_video(video_file)
+        with db.connect() as connection:
+            ranges = [
+                db.insert_scene(connection, video["id"], index, start, end)
+                for index, (start, end) in enumerate(zip(boundaries, boundaries[1:]))
+            ]
+        assert extract_frames(video, "smart", per_scene=2) == 2 * len(ranges)
+        with db.connect() as connection:
+            frames = db.list_frames(connection, video["id"])
+        for scene in ranges:
+            selected = [frame for frame in frames if frame["scene_id"] == scene["id"]]
+            assert len(selected) == 2
+            assert all(scene["start"] <= frame["ts"] < scene["end"] for frame in selected)
+        results.append([(frame["ts"], frame["score"], frame["selection_reason"]) for frame in frames])
+    assert results[0] == results[1]
+

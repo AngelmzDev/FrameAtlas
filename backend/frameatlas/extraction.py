@@ -133,12 +133,13 @@ def _save_frame(
 
 def _read_frame(
     capture: cv2.VideoCapture, source: Path, ts: float, *, index: int | None = None,
+    clamp_eof: bool = True,
 ) -> NDArray[np.uint8]:
     property_id, value = (cv2.CAP_PROP_POS_MSEC, ts * 1000) if index is None else (cv2.CAP_PROP_POS_FRAMES, index)
     if not capture.set(property_id, value):
         raise ExtractionError(f"Could not seek to {ts:.3f}s in {source.name}")
     success, bgr = capture.read()
-    if not success:
+    if not success and clamp_eof:
         # OpenCV can round a timestamp in the last frame up to EOF.
         count = capture.get(cv2.CAP_PROP_FRAME_COUNT)
         if count > 0 and capture.get(cv2.CAP_PROP_POS_FRAMES) >= count:
@@ -212,26 +213,86 @@ def _distance(left: NDArray[np.uint8], right: NDArray[np.uint8]) -> float:
     return float(cv2.absdiff(left, right).mean()) / 255
 
 
+class _SequentialFrames:
+    """Decode in frame order and only convert requested frames to BGR."""
+
+    def __init__(self, capture: cv2.VideoCapture, checkpoint: Callable[[], None]) -> None:
+        self.capture = capture
+        self.checkpoint = checkpoint
+        self.next_index = 0
+
+    def read(self, index: int) -> NDArray[np.uint8] | None:
+        if index < self.next_index:
+            return None
+        while self.next_index <= index:
+            if self.next_index % 32 == 0:
+                self.checkpoint()
+            if not self.capture.grab():
+                return None
+            self.next_index += 1
+        success, image = self.capture.retrieve()
+        return image if success else None
+
+    def seek(
+        self, index: int, fps: float, source: Path, *, clamp_eof: bool = True,
+    ) -> NDArray[np.uint8]:
+        try:
+            return _read_frame(self.capture, source, index / fps, index=index, clamp_eof=clamp_eof)
+        finally:
+            self.next_index = int(self.capture.get(cv2.CAP_PROP_POS_FRAMES))
+
+
 def _smart_candidates(
-    capture: cv2.VideoCapture, scene: db.Scene, fps: float, count: int, source: Path,
+    frames: _SequentialFrames, scene: db.Scene, fps: float, count: int, source: Path,
 ) -> Iterator[Candidate]:
     start, end = scene["start"], scene["end"]
     first = math.ceil(start * fps - 1e-8)
-    last = max(first, math.ceil(end * fps - 1e-8) - 1)
-    for ts, image, quality in scenes.candidates(capture, start, end, fps, max(24, count * 4), low=0.1, high=0.9):
-        signature = _signature(image)
-        index = round(ts * fps)
-        def distance_to(neighbor: int) -> float:
-            image = _read_frame(capture, source, neighbor / fps, index=neighbor)
-            return _distance(signature, _signature(image))
+    last = math.ceil(end * fps - 1e-8) - 1
+    if first > last:
+        return
+    left = first + math.floor((last - first) * 0.1)
+    right = first + math.ceil((last - first) * 0.9)
+    samples = min(max(24, count * 4), right - left + 1)
+    indices = {round(index) for index in np.linspace(left, right, samples)}
+    window = max(2, round(fps * 0.12))
+    neighbors = {
+        index: (max(first, index - 1), min(last, index + 1),
+                max(first, index - window), min(last, index + window))
+        for index in indices
+    }
+    requested = indices.copy()
+    for nearby in neighbors.values():
+        requested.update(nearby)
+    signatures: dict[int, NDArray[np.uint8]] = {}
+    qualities: dict[int, QualityResult] = {}
+    for index in sorted(requested):
+        frames.checkpoint()
+        image = frames.read(index)
+        if image is None:
+            if index not in indices:
+                continue
+            # A seek can recover after a decoder error. Unreadable candidates are skipped.
+            try:
+                image = frames.seek(index, fps, source, clamp_eof=False)
+            except ExtractionError:
+                continue
+        signatures[index] = _signature(image)
+        if index in indices:
+            qualities[index] = assess_quality(image)
 
-        before, after = distance_to(max(first, index - 1)), distance_to(min(last, index + 1))
+    for index, quality in qualities.items():
+        signature = signatures[index]
+        distances = []
+        for neighbor in neighbors[index]:
+            if neighbor not in signatures:
+                signatures[neighbor] = _signature(frames.seek(neighbor, fps, source))
+            distances.append(_distance(signature, signatures[neighbor]))
+        before, after, earlier, later = distances
         change = max(before, after)
         # A fade can have a small per-frame delta but a clear change over a few frames.
-        window = max(2, round(fps * 0.12))
-        trend = max(distance_to(max(first, index - window)), distance_to(min(last, index + window)))
+        trend = max(earlier, later)
         transition = change >= 0.16 or (change >= 0.02 and trend >= 0.055 and quality.blurry)
-        yield Candidate(ts, quality, signature, change, transition)
+        yield Candidate(index / fps, quality, signature, change, transition)
 
 
 def _smart_score(candidate: Candidate, chosen: list[NDArray[np.uint8]]) -> tuple[float, str]:
@@ -262,29 +323,51 @@ def _extract_scenes(
         )
         initial = 0.5
     capture = cv2.VideoCapture(str(source))
+    output_capture: cv2.VideoCapture | None = None
     inserted = 0
     chosen: list[NDArray[np.uint8]] = []
+    progress = initial
+
+    def checkpoint() -> None:
+        report(progress)
+
     try:
         if not capture.isOpened():
             raise ExtractionError(f"Could not open video: {source.name}")
         capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 0)
+        if method == "smart":
+            report(initial)
+            # Revisit only the winners at full resolution, without retaining candidate images.
+            output_capture = cv2.VideoCapture(str(source))
+            if not output_capture.isOpened():
+                raise ExtractionError(f"Could not open video: {source.name}")
+            output_capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 0)
+            frames = _SequentialFrames(capture, checkpoint)
+            output_frames = _SequentialFrames(output_capture, checkpoint)
         for index, scene in enumerate(ranges):
             progress = initial + (1 - initial) * index / len(ranges)
             report(progress)
             if method == "smart":
-                pool = []
-                for item in _smart_candidates(capture, scene, video["fps"], count, source):
-                    report(progress)
-                    if not item.transition and not (item.quality.black or item.quality.white):
-                        pool.append(item)
+                fps = video["fps"]
+                pool = [
+                    item for item in _smart_candidates(frames, scene, fps, count, source)
+                    if not item.transition and not (item.quality.black or item.quality.white)
+                ]
+                selected: list[tuple[float, float, str]] = []
                 for _ in range(min(count, len(pool))):
                     report(progress)
                     best_index = max(range(len(pool)), key=lambda index: _smart_score(pool[index], chosen)[0])
                     candidate = pool.pop(best_index)
                     score, reason = _smart_score(candidate, chosen)
                     chosen.append(candidate.signature)
-                    image = _read_frame(capture, source, candidate.ts, index=round(candidate.ts * video["fps"]))
-                    inserted += _save_frame(directory, video["id"], candidate.ts, fmt, image,
+                    selected.append((candidate.ts, score, reason))
+                for ts, score, reason in sorted(selected):
+                    report(progress)
+                    frame_index = round(ts * fps)
+                    image = output_frames.read(frame_index)
+                    if image is None:
+                        image = output_frames.seek(frame_index, fps, source)
+                    inserted += _save_frame(directory, video["id"], ts, fmt, image,
                                             score=score, selection_reason=reason)
             else:
                 fps = video["fps"]
@@ -312,5 +395,7 @@ def _extract_scenes(
                                                 score=quality.quality, selection_reason="quality_near_center")
     finally:
         capture.release()
+        if output_capture is not None:
+            output_capture.release()
     report(1)
     return inserted

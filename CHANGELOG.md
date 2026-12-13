@@ -1,6 +1,10 @@
 # Changelog
 Format: Keep a Changelog, SemVer.
 ## [Unreleased]
+- Accelerated smart extraction by reading candidates and their neighbors in frame
+  order, reusing signatures, and retrieving only the selected frames in a second
+  pass for export. On “Cuando llueve” (64 scenes), extraction went from 676.2 s to
+  37.2 s (18.2×), with all 64 timestamps and scores identical.
 - Added the Spanish web interface for import, scene and job controls, virtualized
   frame review, side-by-side comparison, export, and evaluation reports.
 - FastAPI serves the built interface and prints a local URL with the session token.
