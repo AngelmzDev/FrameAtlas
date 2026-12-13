@@ -144,6 +144,7 @@ def import_endpoint(body: ImportRequest) -> list[db.Video]:
     if (body.path is None) == (body.paths is None):
         raise HTTPException(422, "Provide exactly one of path or paths")
     paths = [body.path] if body.path is not None else (body.paths or [])
+    paths = [item.strip().strip('"\'').strip() for item in paths]  # tolerate quotes from Explorer's Copy as path
     if not all(path for path in paths):
         raise HTTPException(422, "Import paths cannot be empty")
     try:

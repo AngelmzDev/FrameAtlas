@@ -21,7 +21,7 @@ function Library({ api, revision }: { api: Api; revision: number }) {
       <form className="import-form" onSubmit={event => {
         event.preventDefault()
         const data = new FormData(event.currentTarget)
-        const list = paths.split(/\r?\n/).map(path => path.trim()).filter(Boolean)
+        const list = paths.split(/\r?\n/).map(path => path.trim().replace(/^["'](.*)["']$/, '$1').trim()).filter(Boolean)
         if (!list.length) return
         void action.run(async () => {
           try {
