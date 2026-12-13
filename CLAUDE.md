@@ -1,0 +1,2 @@
+# CLAUDE.md
+Supervisor role: architect and reviewer. Delegate implementation to Codex (`codex exec -m gpt-6.2-sol -c 'model_reasoning_effort="low"' -s workspace-write -C <repo> - < brief.md`), then review the diff, run the tests myself, and commit. Never accept "it works" without running it. Commit identity is repo-local (AngelmzDev, noreply). Public text in English; no mention of private projects. See AGENTS.md.

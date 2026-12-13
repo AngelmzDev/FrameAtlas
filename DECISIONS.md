@@ -1,0 +1,4 @@
+# Decisions
+- 2026-12-13: MIT license (FastAPI MIT, OpenCV Apache-2.0, PySceneDetect BSD-3, ImageHash BSD-2, Pillow HPND: compatible).
+- Web app first (no Tauri yet); SQLite via stdlib sqlite3 (no ORM); in-process job queue; no AI/FAISS in the MVP.
+- Python 3.13 venv (3.14 lacks reliable wheels for the CV stack).

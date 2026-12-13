@@ -1,0 +1,25 @@
+.venv/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest_tmp/
+.uv-cache/
+logs/
+*.tsbuildinfo
+.env
+*.pem
+*.key
+configuracion/
+# datos del usuario: nunca al repositorio
+FrameAtlasData/
+*.sqlite
+*.db
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
+*.m4v
+graphify-out/graph.html
