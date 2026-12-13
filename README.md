@@ -1,6 +1,8 @@
 # FrameAtlas
 
-**Transform videos into searchable visual reference libraries. Extract, analyze, organize and explore frames with local AI.**
+**FrameAtlas — Open-source visual intelligence and workflow automation for video analysis.**
+
+Transform videos into searchable visual reference libraries. Extract, analyze, organize and explore frames with local AI. Reusable workflows are planned (see the roadmap).
 
 Open-source, local-first visual reference studio for extracting, analyzing, organizing and searching video frames.
 
