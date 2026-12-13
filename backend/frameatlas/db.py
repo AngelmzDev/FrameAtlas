@@ -36,9 +36,10 @@ class Scene(TypedDict):
     idx: int
     start: float
     end: float
+    representative_ts: float | None
 
 
-class FrameData(TypedDict):
+class FrameMetadata(TypedDict):
     video_id: int
     ts: float
     path: str
@@ -53,9 +54,18 @@ class FrameData(TypedDict):
     reason: str
 
 
-class Frame(FrameData):
+
+class FrameData(FrameMetadata, total=False):
+    scene_id: int | None
+    score: float | None
+    selection_reason: str
+
+
+class Frame(FrameMetadata):
     id: int
     scene_id: int | None
+    score: float | None
+    selection_reason: str
     status: Status
     duplicate_of: int | None
     favorite: bool
@@ -90,7 +100,16 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = ((
         favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)), notes TEXT NOT NULL DEFAULT ''
     )""",
     "CREATE INDEX frames_video_ts ON frames (video_id, ts, id)",
-),)
+), (
+    "ALTER TABLE scenes ADD COLUMN representative_ts REAL",
+    "ALTER TABLE frames ADD COLUMN score REAL",
+    "ALTER TABLE frames ADD COLUMN selection_reason TEXT NOT NULL DEFAULT ''",
+    """CREATE TABLE jobs (
+        id INTEGER PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL,
+        status TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0,
+        error TEXT, result TEXT
+    )""",
+))
 
 
 @contextmanager
@@ -166,9 +185,10 @@ def list_scenes(db: sqlite3.Connection, video_id: int) -> list[Scene]:
 def insert_frame(db: sqlite3.Connection, frame: FrameData) -> Frame:
     row = db.execute(
         """INSERT INTO frames (video_id, ts, path, thumb_path, width, height, format, sharpness,
-           brightness, phash, quality, reason) VALUES (:video_id, :ts, :path, :thumb_path, :width,
-           :height, :format, :sharpness, :brightness, :phash, :quality, :reason) RETURNING *""",
-        frame,
+           brightness, phash, quality, reason, scene_id, score, selection_reason)
+           VALUES (:video_id, :ts, :path, :thumb_path, :width, :height, :format, :sharpness,
+           :brightness, :phash, :quality, :reason, :scene_id, :score, :selection_reason) RETURNING *""",
+        {"scene_id": None, "score": None, "selection_reason": "", **frame},
     ).fetchone()
     return _frame(row)
 
@@ -192,9 +212,11 @@ def list_frames(db: sqlite3.Connection, video_id: int, status: Status | None = N
 
 def update_frame(db: sqlite3.Connection, frame_id: int, patch: FramePatch) -> Frame | None:
     row = db.execute(
-        """UPDATE frames SET favorite = COALESCE(?, favorite), notes = COALESCE(?, notes),
-           status = COALESCE(?, status) WHERE id = ? RETURNING *""",
-        (patch.get("favorite"), patch.get("notes"), patch.get("status"), frame_id),
+        """UPDATE frames SET favorite = COALESCE(:favorite, favorite), notes = COALESCE(:notes, notes),
+           status = COALESCE(:status, status),
+           reason = CASE WHEN :status = 'kept' AND duplicate_of IS NOT NULL THEN '' ELSE reason END,
+           duplicate_of = CASE WHEN :status = 'kept' THEN NULL ELSE duplicate_of END
+           WHERE id = :id RETURNING *""",
+        {"favorite": None, "notes": None, "status": None, **patch, "id": frame_id},
     ).fetchone()
     return _frame(row) if row is not None else None
-

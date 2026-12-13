@@ -1,38 +1,94 @@
+<p align="center"><img src="assets/banner.png" alt="FrameAtlas — analyze videos, extract and organize visual references" width="100%"></p>
+
+<p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
+
 # FrameAtlas
 
-**FrameAtlas — Open-source visual intelligence and workflow automation for video analysis.**
+**Open-source visual intelligence and workflow automation for video analysis.**
 
-Transform videos into searchable visual reference libraries. Extract, analyze, organize and explore frames with local AI. Reusable workflows are planned (see the roadmap).
+Import videos, detect their scenes, extract the best frames, remove duplicates and keep a searchable library of visual references — all locally, with your files never leaving your machine. Built for illustrators, designers, animators, editors and researchers who study how visual stories are made.
 
-Open-source, local-first visual reference studio for extracting, analyzing, organizing and searching video frames.
+> **Status: early development (v0.1).** The processing engine and its local API work and are tested; the visual interface is the next milestone. This page lists exactly what exists today and what does not.
 
-> **Status: early development (v0.1, MVP in progress).** Only the features listed under *Available now* exist. Everything else is on the [roadmap](ROADMAP.md).
+## Contents
+[What it does](#what-it-does-today) · [Roadmap](#what-is-coming) · [Download & install](#download--install-windows) · [Use it](#use-it) · [How it works](#how-it-works) · [Privacy & rights](#privacy-and-rights) · [Documentation](#documentation) · [Contributing](#contributing)
 
-## Available now
-_Nothing released yet. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the current state._
+## What it does today
+| Feature | State |
+|---|---|
+| Import videos by reference or by copy (MP4, MKV, MOV, AVI, WEBM, M4V), FFprobe metadata | ✅ |
+| Frame extraction: every *N* seconds, time range, single instant, keyframes | ✅ |
+| **Scene detection** (content, adaptive, fades) with manual split / merge / edit | ✅ |
+| **Smart extraction**: sharp, varied frames, away from transitions; one frame per scene | ✅ |
+| **Duplicate removal**: exact and perceptual; reversible, every discard keeps its reason | ✅ |
+| Quality scoring (blur, black/white, exposure) that does **not** discard minimalist drawings for having few details | ✅ |
+| Contact sheets (PNG, JPEG, PDF) and image export | ✅ |
+| Background job queue: progress, pause, cancel, retry, recovery after a restart | ✅ |
+| Local API protected by a token; originals are read-only | ✅ |
+| 41 automated tests on synthetic videos | ✅ |
 
-## Planned (MVP)
-Import local videos · read metadata (FFprobe) · extract frames (interval, scene, keyframes, manual, range, smart) · scene detection · duplicate detection · thumbnails and gallery · favorites · contact sheets · export · persistent library (SQLite).
+## What is coming
+Visual interface (library, gallery, review) → color palettes, storyboards, moodboards → optional local AI (semantic search, classification) → AI reference packs → reusable **workflows** with a node editor → transcription and motion analysis. See [ROADMAP.md](ROADMAP.md). Nothing in this list is available yet.
 
-Later: palettes, storyboards, moodboards, optional local AI (semantic search), transcription, AI context packs. AI is always optional: the core works without any model.
+## Download & install (Windows)
+```powershell
+git clone https://github.com/AngelmzDev/FrameAtlas.git
+cd FrameAtlas
 
-## Principles
-Local-first (no uploads, no telemetry) · original videos are never modified · AI optional · works without a GPU · you decide what leaves your machine.
+# create the environment with uv (downloads the right Python 3.13 for you) ...
+uv venv --python 3.13 backend\.venv
+uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements.txt
+# ... or with a Python 3.13 you already have:
+#   py -3.13 -m venv backend\.venv ; backend\.venv\Scripts\python -m pip install -r backend\requirements.txt
 
-## Requirements
-Python 3.13, Node 24, FFmpeg + FFprobe on `PATH`. Windows first; Linux and macOS later.
-
-## Quick start (development)
-```bash
-cd backend
-uv venv --python 3.13 .venv
-uv pip install --python .venv/Scripts/python.exe -r requirements.txt
-.venv/Scripts/python.exe -m pytest ../tests/backend
+# start the local server
+backend\.venv\Scripts\python backend\serve.py        # http://127.0.0.1:8090
 ```
-See [ARCHITECTURE.md](ARCHITECTURE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+Install [FFmpeg](https://ffmpeg.org/download.html) first and make sure `ffmpeg -version` and `ffprobe -version` work in a terminal. Your data (library, frames, thumbnails, exports) goes to `%USERPROFILE%\FrameAtlas` — change it with the `FRAMEATLAS_HOME` environment variable. Your original videos are **never modified**.
+
+## Use it
+Until the visual interface ships, you drive FrameAtlas through its local API. Open a second PowerShell window:
+```powershell
+$api = "http://127.0.0.1:8090"
+$h   = @{ "X-Token" = (Get-Content "$env:USERPROFILE\FrameAtlas\token.txt").Trim() }
+function Call($m, $p, $b) { Invoke-RestMethod -Method $m -Uri "$api$p" -Headers $h -ContentType "application/json" -Body $b }
+
+# 1. import a video (reference = keep it where it is; copy = copy into the library)
+Call Post /api/videos/import '{"path":"C:\\videos\\demo.mp4","mode":"reference"}'
+
+# 2. detect scenes, then pick one representative frame per scene (video id 1)
+Call Post /api/videos/1/scenes '{"mode":"content"}'          # returns a job_id
+Call Get  /api/jobs/1                                        # progress, result, errors
+Call Post /api/videos/1/extract '{"method":"scene","format":"png"}'
+
+# 3. or let FrameAtlas choose varied, sharp, non-transition frames
+Call Post /api/videos/1/extract '{"method":"smart"}'
+
+# 4. group near-duplicates (nothing is deleted: discarded frames can be restored)
+Call Post /api/videos/1/dedup '{"method":"perceptual","threshold":6,"keep":"sharpest"}'
+
+# 5. review, then export a contact sheet or the images
+Call Get  /api/videos/1/frames
+Call Post /api/contact-sheet '{"video_id":1,"columns":6,"format":"png","timestamps":true}'
+Call Post /api/export '{"video_id":1,"format":"png"}'
+```
+Other extraction methods: `interval` (every *N* seconds), `range`, `keyframes`, `manual`. Every discarded frame keeps its **reason** and can be recovered with `PATCH /api/frames/{id}` (`{"status":"kept"}`). Interactive API docs: `http://127.0.0.1:8090/docs`.
+
+## How it works
+```
+ video ──► FFprobe ──► scenes (PySceneDetect) ──► frames (OpenCV) ──► quality + pHash ──► SQLite library
+                                                                  └─► duplicates (reversible) ──► contact sheets / export
+```
+FastAPI + SQLite (no external services), FFmpeg/FFprobe, OpenCV, PySceneDetect, ImageHash, Pillow. A React interface is being built on top of the same API. Details in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Privacy and rights
-FrameAtlas stores provenance (source video, timestamp) for each frame. You are responsible for only processing material you have the right to use; it does not bypass DRM or platform restrictions.
+Local-first: no uploads, no telemetry, no account. AI is optional and will never be required. FrameAtlas records the source video and timestamp of every frame so you can always trace where a reference came from. You are responsible for only processing material you have the right to use; study techniques and styles, do not reproduce other people's work. It does not bypass DRM or platform restrictions.
+
+## Documentation
+[ARCHITECTURE.md](ARCHITECTURE.md) · [ROADMAP.md](ROADMAP.md) · [PROJECT_STATUS.md](PROJECT_STATUS.md) · [TESTING.md](TESTING.md) · [DECISIONS.md](DECISIONS.md) · [CHANGELOG.md](CHANGELOG.md) · [SECURITY.md](SECURITY.md) · [AGENTS.md](AGENTS.md)
+
+## Contributing
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Run the tests first: `backend\.venv\Scripts\python -m pytest`.
 
 ## License
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)

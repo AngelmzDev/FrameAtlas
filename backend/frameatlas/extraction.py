@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -11,12 +12,12 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image
 
-from . import db
+from . import db, scenes
 from .config import home
 from .ffprobe import ProbeError, run_probe, validate_path, video_stream
-from .quality import assess_quality
+from .quality import QualityResult, assess_quality
 
-Method = Literal["interval", "range", "keyframes", "manual"]
+Method = Literal["interval", "range", "keyframes", "manual", "scene", "smart"]
 ImageFormat = Literal["png", "jpeg", "webp"]
 Progress = Callable[[int, int], None]
 Cancelled = Callable[[], bool]
@@ -80,6 +81,7 @@ def _schedule(
 
 def _save_frame(
     directory: Path, video_id: int, ts: float, fmt: ImageFormat, bgr: NDArray[np.uint8],
+    *, score: float | None = None, selection_reason: str = "",
 ) -> bool:
     video_dir = str(video_id)
     stem = str(math.floor(ts * 1000 + 0.5))
@@ -96,7 +98,16 @@ def _save_frame(
     try:
         with db.connect(directory) as connection:
             connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT id FROM scenes WHERE video_id = ? AND start <= ? AND end > ?", (video_id, ts, ts),
+            ).fetchone()
+            scene_id = int(row[0]) if row is not None else None
             if db.get_frame_by_path(connection, path) is not None:
+                if score is not None:
+                    connection.execute(
+                        "UPDATE frames SET scene_id = ?, score = ?, selection_reason = ? WHERE path = ?",
+                        (scene_id, score, selection_reason, str(path)),
+                    )
                 return False
             with path.open("xb") as output:
                 created.append(path)
@@ -110,7 +121,8 @@ def _save_frame(
                 "video_id": video_id, "ts": ts, "path": str(path), "thumb_path": str(thumb_path),
                 "width": width, "height": height, "format": fmt, "sharpness": result.sharpness,
                 "brightness": result.brightness, "phash": phash, "quality": result.quality,
-                "reason": ",".join(result.reasons),
+                "reason": ",".join(result.reasons), "scene_id": scene_id,
+                "score": score, "selection_reason": selection_reason,
             })
     except BaseException:
         for output_path in reversed(created):
@@ -119,8 +131,11 @@ def _save_frame(
     return True
 
 
-def _read_frame(capture: cv2.VideoCapture, source: Path, ts: float) -> NDArray[np.uint8]:
-    if not capture.set(cv2.CAP_PROP_POS_MSEC, ts * 1000):
+def _read_frame(
+    capture: cv2.VideoCapture, source: Path, ts: float, *, index: int | None = None,
+) -> NDArray[np.uint8]:
+    property_id, value = (cv2.CAP_PROP_POS_MSEC, ts * 1000) if index is None else (cv2.CAP_PROP_POS_FRAMES, index)
+    if not capture.set(property_id, value):
         raise ExtractionError(f"Could not seek to {ts:.3f}s in {source.name}")
     success, bgr = capture.read()
     if not success:
@@ -138,12 +153,20 @@ def extract_frames(
     video: db.Video, method: Method, *, interval: float = 1.0, start: float | None = None,
     end: float | None = None, timestamp: float | None = None, fmt: ImageFormat = "png",
     on_progress: Progress | None = None, is_cancelled: Cancelled | None = None,
+    per_scene: int = 1,
 ) -> int:
     if fmt not in _FORMATS:
         raise ExtractionError(f"Unsupported image format: {fmt}")
     if is_cancelled is not None and is_cancelled():
         return 0
     source = validate_path(video["path"])
+    if method in ("scene", "smart"):
+        if not 1 <= per_scene <= 100:
+            raise ExtractionError("per_scene must be between 1 and 100")
+        try:
+            return _extract_scenes(video, source, method, per_scene, fmt, on_progress, is_cancelled)
+        except _Stopped:
+            return 0
     timestamps, total = _schedule(source, video["duration"], method, interval, start, end, timestamp)
     if on_progress is not None:
         on_progress(0, total)
@@ -168,3 +191,126 @@ def extract_frames(
         capture.release()
     return inserted
 
+class _Stopped(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Candidate:
+    ts: float
+    quality: QualityResult
+    signature: NDArray[np.uint8]
+    change: float
+    transition: bool
+
+
+def _signature(image: NDArray[np.uint8]) -> NDArray[np.uint8]:
+    return cv2.resize(image, (32, 24), interpolation=cv2.INTER_AREA)
+
+
+def _distance(left: NDArray[np.uint8], right: NDArray[np.uint8]) -> float:
+    return float(cv2.absdiff(left, right).mean()) / 255
+
+
+def _smart_candidates(
+    capture: cv2.VideoCapture, scene: db.Scene, fps: float, count: int, source: Path,
+) -> Iterator[Candidate]:
+    start, end = scene["start"], scene["end"]
+    first = math.ceil(start * fps - 1e-8)
+    last = max(first, math.ceil(end * fps - 1e-8) - 1)
+    for ts, image, quality in scenes.candidates(capture, start, end, fps, max(24, count * 4), low=0.1, high=0.9):
+        signature = _signature(image)
+        index = round(ts * fps)
+        def distance_to(neighbor: int) -> float:
+            image = _read_frame(capture, source, neighbor / fps, index=neighbor)
+            return _distance(signature, _signature(image))
+
+        before, after = distance_to(max(first, index - 1)), distance_to(min(last, index + 1))
+        change = max(before, after)
+        # A fade can have a small per-frame delta but a clear change over a few frames.
+        window = max(2, round(fps * 0.12))
+        trend = max(distance_to(max(first, index - window)), distance_to(min(last, index + window)))
+        transition = change >= 0.16 or (change >= 0.02 and trend >= 0.055 and quality.blurry)
+        yield Candidate(ts, quality, signature, change, transition)
+
+
+def _smart_score(candidate: Candidate, chosen: list[NDArray[np.uint8]]) -> tuple[float, str]:
+    diversity = min((_distance(candidate.signature, other) for other in chosen), default=1.0)
+    sharpness = candidate.quality.sharpness / (candidate.quality.sharpness + 100)
+    change = min(1.0, candidate.change * 8)
+    score = 0.35 * candidate.quality.quality + 0.25 * sharpness + 0.15 * change + 0.25 * diversity
+    return score, f"sharpness={sharpness:.3f},visual_change={change:.3f},diversity={diversity:.3f},stable"
+
+
+def _extract_scenes(
+    video: db.Video, source: Path, method: Literal["scene", "smart"], count: int, fmt: ImageFormat,
+    on_progress: Progress | None, is_cancelled: Cancelled | None,
+) -> int:
+    def report(progress: float) -> None:
+        if is_cancelled is not None and is_cancelled():
+            raise _Stopped
+        if on_progress is not None:
+            on_progress(round(progress * 1000), 1000)
+
+    directory = home()
+    with db.connect(directory) as connection:
+        ranges = db.list_scenes(connection, video["id"])
+    initial = 0.0
+    if not ranges:
+        ranges = scenes.detect(
+            video, "content", None, 0.6, lambda progress: report(progress * 0.5), only_if_missing=True,
+        )
+        initial = 0.5
+    capture = cv2.VideoCapture(str(source))
+    inserted = 0
+    chosen: list[NDArray[np.uint8]] = []
+    try:
+        if not capture.isOpened():
+            raise ExtractionError(f"Could not open video: {source.name}")
+        capture.set(cv2.CAP_PROP_ORIENTATION_AUTO, 0)
+        for index, scene in enumerate(ranges):
+            progress = initial + (1 - initial) * index / len(ranges)
+            report(progress)
+            if method == "smart":
+                pool = []
+                for item in _smart_candidates(capture, scene, video["fps"], count, source):
+                    report(progress)
+                    if not item.transition and not (item.quality.black or item.quality.white):
+                        pool.append(item)
+                for _ in range(min(count, len(pool))):
+                    report(progress)
+                    best_index = max(range(len(pool)), key=lambda index: _smart_score(pool[index], chosen)[0])
+                    candidate = pool.pop(best_index)
+                    score, reason = _smart_score(candidate, chosen)
+                    chosen.append(candidate.signature)
+                    image = _read_frame(capture, source, candidate.ts, index=round(candidate.ts * video["fps"]))
+                    inserted += _save_frame(directory, video["id"], candidate.ts, fmt, image,
+                                            score=score, selection_reason=reason)
+            else:
+                fps = video["fps"]
+                representative = scene["representative_ts"]
+                if count == 1 and representative is not None:
+                    image = _read_frame(capture, source, representative, index=round(representative * fps))
+                    inserted += _save_frame(directory, video["id"], representative, fmt, image,
+                                            score=assess_quality(image).quality, selection_reason="quality_near_center")
+                    continue
+                first = math.ceil(scene["start"] * fps - 1e-8)
+                stop = math.ceil(scene["end"] * fps - 1e-8)
+                bins = min(count, stop - first)
+                for part in range(bins):
+                    report(progress)
+                    start = (first + (stop - first) * part // bins) / fps
+                    end = (first + (stop - first) * (part + 1) // bins) / fps
+                    best = max(
+                        scenes.candidates(capture, start, end, fps, 9),
+                        key=lambda item: scenes.representative_rank(item[0], item[2], (start + end) / 2),
+                        default=None,
+                    )
+                    if best is not None:
+                        ts, image, quality = best
+                        inserted += _save_frame(directory, video["id"], ts, fmt, image,
+                                                score=quality.quality, selection_reason="quality_near_center")
+    finally:
+        capture.release()
+    report(1)
+    return inserted
