@@ -6,8 +6,8 @@ from frameatlas.config import token
 
 
 def main() -> None:
-    token()
-    uvicorn.run("frameatlas.app:app", host="127.0.0.1", port=8090)
+    print(f"http://127.0.0.1:8090/?token={token()}", flush=True)
+    uvicorn.run("frameatlas.app:app", host="127.0.0.1", port=8090, access_log=False)
 
 
 if __name__ == "__main__":

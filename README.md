@@ -28,7 +28,7 @@
 >    uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements.txt
 > 4. Run the tests: backend\.venv\Scripts\python -m pytest
 >    All tests should pass. If any fail, show me the error and stop.
-> 5. Start the server in the background: backend\.venv\Scripts\python backend\serve.py
+> 5. With the frontend dependencies available, run `npm run build` in `frontend/`, then return to the repository root. Start the server: backend\.venv\Scripts\python backend\serve.py
 >    Check that http://127.0.0.1:8090/api/health answers {"status":"ok"}.
 > 6. Read the "Use it" section of README.md. Ask me for the path of one of my videos, import it with mode "reference" (so the original is not copied or changed), detect its scenes and show me the frames it extracted.
 >
@@ -39,7 +39,7 @@
 
 Import videos, detect their scenes, extract the best frames, remove duplicates and keep a searchable library of visual references — all locally, with your files never leaving your machine. Built for illustrators, designers, animators, editors and researchers who study how visual stories are made.
 
-> **Status: early development (v0.1).** The processing engine and its local API work and are tested; the visual interface is the next milestone. This page lists exactly what exists today and what does not.
+> **Status: early development (v0.1).** The processing engine, local API and Spanish web interface are available.
 
 ## Contents
 [What it does](#what-it-does-today) · [Roadmap](#what-is-coming) · [Download & install](#download--install-windows) · [Use it](#use-it) · [How it works](#how-it-works) · [Privacy & rights](#privacy-and-rights) · [Documentation](#documentation) · [Contributing](#contributing)
@@ -56,10 +56,11 @@ Import videos, detect their scenes, extract the best frames, remove duplicates a
 | Contact sheets (PNG, JPEG, PDF) and image export | ✅ |
 | Background job queue: progress, pause, cancel, retry, recovery after a restart | ✅ |
 | Local API protected by a token; originals are read-only | ✅ |
-| 41 automated tests on synthetic videos | ✅ |
+| Spanish web interface for library, jobs, virtualized frame review, comparison and evaluation reports | ✅ |
+| 43 backend tests and 7 frontend tests | ✅ |
 
 ## What is coming
-Visual interface (library, gallery, review) → color palettes, storyboards, moodboards → optional local AI (semantic search, classification) → AI reference packs → reusable **workflows** with a node editor → transcription and motion analysis. See [ROADMAP.md](ROADMAP.md). Nothing in this list is available yet.
+Color palettes, storyboards, moodboards → optional local AI (semantic search, classification) → AI reference packs → reusable **workflows** with a node editor → transcription and motion analysis. See [ROADMAP.md](ROADMAP.md). Nothing in this list is available yet.
 
 ## Download & install (Windows)
 ```powershell
@@ -72,13 +73,23 @@ uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements
 # ... or with a Python 3.13 you already have:
 #   py -3.13 -m venv backend\.venv ; backend\.venv\Scripts\python -m pip install -r backend\requirements.txt
 
-# start the local server
-backend\.venv\Scripts\python backend\serve.py        # http://127.0.0.1:8090
+# build the web interface once the frontend dependencies are available
+npm --prefix frontend run build
+
+# start the local server and open the URL printed in the terminal
+backend\.venv\Scripts\python backend\serve.py
 ```
 Install [FFmpeg](https://ffmpeg.org/download.html) first and make sure `ffmpeg -version` and `ffprobe -version` work in a terminal. Your data (library, frames, thumbnails, exports) goes to `%USERPROFILE%\FrameAtlas` — change it with the `FRAMEATLAS_HOME` environment variable. Your original videos are **never modified**.
 
 ## Use it
-Until the visual interface ships, you drive FrameAtlas through its local API. Open a second PowerShell window:
+Open the URL printed by the server. The browser stores your token and removes it
+from the address bar. In **Biblioteca**, enter a video or folder path per line and
+choose **Referencia** or **Copia**. Open a video to detect scenes, extract frames,
+find duplicates, or review the results. **Informe de evaluación** shows counts,
+discard reasons and job timings, and exports JSON, Markdown and comparison
+contact sheets. Images and contact sheets are saved under `<home>/exports/`.
+
+To drive the local API directly, open a second PowerShell window:
 ```powershell
 $api = "http://127.0.0.1:8090"
 $h   = @{ "X-Token" = (Get-Content "$env:USERPROFILE\FrameAtlas\token.txt").Trim() }
@@ -110,7 +121,7 @@ Other extraction methods: `interval` (every *N* seconds), `range`, `keyframes`, 
  video ──► FFprobe ──► scenes (PySceneDetect) ──► frames (OpenCV) ──► quality + pHash ──► SQLite library
                                                                   └─► duplicates (reversible) ──► contact sheets / export
 ```
-FastAPI + SQLite (no external services), FFmpeg/FFprobe, OpenCV, PySceneDetect, ImageHash, Pillow. A React interface is being built on top of the same API. Details in [ARCHITECTURE.md](ARCHITECTURE.md).
+FastAPI + SQLite (no external services), FFmpeg/FFprobe, OpenCV, PySceneDetect, ImageHash, Pillow. FastAPI serves the React interface and its API on the same local port. Details in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Privacy and rights
 Local-first: no uploads, no telemetry, no account. AI is optional and will never be required. FrameAtlas records the source video and timestamp of every frame so you can always trace where a reference came from. You are responsible for only processing material you have the right to use; study techniques and styles, do not reproduce other people's work. It does not bypass DRM or platform restrictions.

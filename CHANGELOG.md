@@ -1,6 +1,11 @@
 # Changelog
 Format: Keep a Changelog, SemVer.
 ## [Unreleased]
+- Added the Spanish web interface for import, scene and job controls, virtualized
+  frame review, side-by-side comparison, export, and evaluation reports.
+- FastAPI serves the built interface and prints a local URL with the session token.
+- Added video and frame detail, paginated gallery filters, protected previews, and
+  recorded processing times for completed jobs.
 - Project scaffold.
 - Added the local SQLite library, FFprobe metadata, and recursive reference or copy import.
 - Added interval, range, keyframe, and manual extraction with full-resolution images,

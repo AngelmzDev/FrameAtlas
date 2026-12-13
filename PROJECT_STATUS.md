@@ -1,10 +1,22 @@
 # Project status
 Updated 2026-12-13.
 
-Phase 0 is complete. Phase 1 (MVP) is in progress. Backend tasks A and B are complete.
-Run `backend/.venv/Scripts/python.exe backend/serve.py` from the repository root
-to start the API at `127.0.0.1:8090`. Use the token in `<home>/token.txt` as
-the `X-Token` header. `GET /api/health` is public.
+Phase 0 is complete. Phase 1 (MVP) is in progress. Backend tasks A and B and the Spanish web interface for milestone 1 are implemented.
+Build the interface with `npm --prefix frontend run build`, then run
+`backend/.venv/Scripts/python.exe backend/serve.py` from the repository root.
+Open the URL printed at startup. API clients use the token in `<home>/token.txt`
+as the `X-Token` header. `GET /api/health` is public.
+
+- The interface covers library import, scene editing, queued processing, frame review
+  and comparison, image export, and evaluation reports with contact sheets.
+- Video detail includes frame counts and discard reasons. Frame list requests with
+  pagination or the scene or favorite filters return `{items, total}`. Requests
+  using only the optional `status` filter continue to return an array.
+- Evaluation reports use completed extraction jobs for counts by method and report
+  processing times when recorded. Interrupted or cancelled extraction can leave frames
+  outside those per-method counts. Current frame counts come directly from the library.
+- The HTTP flow was verified with four synthetic shots, from import through two
+  contact sheets. Browser appearance and evaluation on a real collection remain unverified.
 
 - Import accepts `path` or `paths`, with optional `mode` (`reference` by default).
   Directories are scanned recursively. The first import of a path determines its mode.
