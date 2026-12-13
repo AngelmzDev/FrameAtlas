@@ -2,7 +2,7 @@
 
 Usage:  python scripts/batch_process.py [--workers 3] [--url http://127.0.0.1:8090]
 The server must be running. Raise its job pool to match: set FRAMEATLAS_JOB_WORKERS (default 2, max 32).
-Videos that already have frames are skipped, so it is safe to re-run after an interruption.
+Videos with a complete extraction are skipped, so it is safe to re-run after an interruption.
 """
 from __future__ import annotations
 
@@ -38,7 +38,8 @@ def main() -> None:
 
     def process(video: dict[str, Any]) -> str:
         detail = call("GET", f"/api/videos/{video['id']}")
-        if detail["kept"] + detail["discarded"]:
+        scenes = len(call("GET", f"/api/videos/{video['id']}/scenes"))
+        if scenes and detail["kept"] + detail["discarded"] >= scenes:  # fewer frames than scenes = interrupted run, redo
             return f"skip   {video['name'][:60]}"
         started = time.time()
         for path, body in (

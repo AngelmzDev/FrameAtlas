@@ -118,7 +118,7 @@ Other extraction methods: `interval` (every *N* seconds), `range`, `keyframes`, 
 
 ### Process a whole collection
 
-With many videos, run the batch helper. It processes several videos at once (scenes, smart extraction, duplicates) and skips any video that already has frames:
+With many videos, run the batch helper. It processes several videos at once (scenes, smart extraction, duplicates) and skips videos whose extraction is complete (one frame or more per scene):
 ```powershell
 $env:FRAMEATLAS_JOB_WORKERS = "4"                       # job pool of the server (default 2, max 32); set before starting the server
 backend\.venv\Scripts\python backend\serve.py          # start the server in one window
