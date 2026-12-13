@@ -116,6 +116,16 @@ Call Post /api/export '{"video_id":1,"format":"png"}'
 ```
 Other extraction methods: `interval` (every *N* seconds), `range`, `keyframes`, `manual`. Every discarded frame keeps its **reason** and can be recovered with `PATCH /api/frames/{id}` (`{"status":"kept"}`). Interactive API docs: `http://127.0.0.1:8090/docs`.
 
+### Process a whole collection
+
+With many videos, run the batch helper. It processes several videos at once (scenes, smart extraction, duplicates) and skips any video that already has frames:
+```powershell
+$env:FRAMEATLAS_JOB_WORKERS = "4"                       # job pool of the server (default 2, max 32); set before starting the server
+backend\.venv\Scripts\python backend\serve.py          # start the server in one window
+backend\.venv\Scripts\python scripts\batch_process.py --workers 4   # run in another
+```
+Rough speed on a 12-core PC: about 0.5 s of processing per second of 1080p video per lane. More lanes help until the CPU is full.
+
 ## How it works
 ```
  video ──► FFprobe ──► scenes (PySceneDetect) ──► frames (OpenCV) ──► quality + pHash ──► SQLite library
