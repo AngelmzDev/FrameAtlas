@@ -6,6 +6,37 @@
 
 **Open-source visual intelligence and workflow automation for video analysis.**
 
+> [!TIP]
+> **🤖 Let AI install it for you**
+> Copy this prompt into **Claude Code**, **Codex CLI** or any coding agent that can run terminal commands. It clones the repository, installs everything, runs the tests and starts FrameAtlas.
+>
+> ````text
+> Install FrameAtlas for me on this computer and check that it works.
+>
+> Repository: https://github.com/AngelmzDev/FrameAtlas
+>
+> Rules:
+> - Work only inside a new folder named FrameAtlas (in my projects or home folder).
+> - Do not modify, move or delete any video of mine. Do not upload anything anywhere.
+> - Do not use administrator rights. Ask me before installing system software (Git, uv, Python, FFmpeg).
+>
+> Steps (Windows, PowerShell):
+> 1. Check that git, ffmpeg and ffprobe work (ffmpeg -version, ffprobe -version). If FFmpeg is missing, tell me how to install it (for example with winget, or from https://ffmpeg.org/download.html) and ask before doing it.
+> 2. git clone https://github.com/AngelmzDev/FrameAtlas.git, then cd FrameAtlas.
+> 3. Install uv if it is missing (ask first). Then run:
+>    uv venv --python 3.13 backend\.venv
+>    uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements.txt
+> 4. Run the tests: backend\.venv\Scripts\python -m pytest
+>    All tests should pass. If any fail, show me the error and stop.
+> 5. Start the server in the background: backend\.venv\Scripts\python backend\serve.py
+>    Check that http://127.0.0.1:8090/api/health answers {"status":"ok"}.
+> 6. Read the "Use it" section of README.md. Ask me for the path of one of my videos, import it with mode "reference" (so the original is not copied or changed), detect its scenes and show me the frames it extracted.
+>
+> At the end, tell me what you did, what worked, what failed, and how to start FrameAtlas again next time.
+> ````
+>
+> It asks before installing system software, never touches your videos and never uploads anything.
+
 Import videos, detect their scenes, extract the best frames, remove duplicates and keep a searchable library of visual references — all locally, with your files never leaving your machine. Built for illustrators, designers, animators, editors and researchers who study how visual stories are made.
 
 > **Status: early development (v0.1).** The processing engine and its local API work and are tested; the visual interface is the next milestone. This page lists exactly what exists today and what does not.

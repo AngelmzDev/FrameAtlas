@@ -6,6 +6,37 @@
 
 **Inteligencia visual y automatización de flujos de trabajo de código abierto para el análisis de vídeo.**
 
+> [!TIP]
+> **🤖 Deja que la IA lo instale por ti**
+> Copia este prompt en **Claude Code**, **Codex CLI** o cualquier agente de código que pueda ejecutar comandos en la terminal. Clona el repositorio, instala todo, ejecuta las pruebas y arranca FrameAtlas.
+>
+> ````text
+> Instálame FrameAtlas en este equipo y comprueba que funciona.
+>
+> Repositorio: https://github.com/AngelmzDev/FrameAtlas
+>
+> Reglas:
+> - Trabaja solo dentro de una carpeta nueva llamada FrameAtlas (en mi carpeta de proyectos o personal).
+> - No modifiques, muevas ni borres ningún vídeo mío. No subas nada a ningún sitio.
+> - No uses permisos de administrador. Pregúntame antes de instalar software del sistema (Git, uv, Python, FFmpeg).
+>
+> Pasos (Windows, PowerShell):
+> 1. Comprueba que git, ffmpeg y ffprobe funcionan (ffmpeg -version, ffprobe -version). Si falta FFmpeg, dime cómo instalarlo (por ejemplo con winget, o desde https://ffmpeg.org/download.html) y pregúntame antes de hacerlo.
+> 2. git clone https://github.com/AngelmzDev/FrameAtlas.git y entra en FrameAtlas.
+> 3. Instala uv si falta (pregunta antes). Después ejecuta:
+>    uv venv --python 3.13 backend\.venv
+>    uv pip install --python backend\.venv\Scripts\python.exe -r backend\requirements.txt
+> 4. Ejecuta las pruebas: backend\.venv\Scripts\python -m pytest
+>    Deben pasar todas. Si alguna falla, enséñame el error y detente.
+> 5. Arranca el servidor en segundo plano: backend\.venv\Scripts\python backend\serve.py
+>    Comprueba que http://127.0.0.1:8090/api/health responde {"status":"ok"}.
+> 6. Lee la sección «Cómo usarlo» del README.es.md. Pídeme la ruta de uno de mis vídeos, impórtalo con el modo "reference" (así no se copia ni se cambia el original), detecta sus escenas y enséñame los fotogramas que extraiga.
+>
+> Al final, cuéntame qué hiciste, qué funcionó, qué falló y cómo volver a arrancar FrameAtlas la próxima vez.
+> ````
+>
+> Pregunta antes de instalar software del sistema, no toca tus vídeos y no sube nada a ningún sitio.
+
 Importa vídeos, detecta sus escenas, extrae los mejores fotogramas, elimina duplicados y conserva una biblioteca de referencias visuales, todo en local y sin que tus archivos salgan de tu equipo. Pensado para ilustradores, diseñadores, animadores, editores e investigadores que estudian cómo se construyen las historias visuales.
 
 > **Estado: desarrollo temprano (v0.1).** El motor de procesamiento y su API local funcionan y están probados; la interfaz visual es el siguiente hito. Esta página indica exactamente qué existe hoy y qué no.
