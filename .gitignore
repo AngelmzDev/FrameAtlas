@@ -24,3 +24,6 @@ FrameAtlasData/
 *.m4v
 graphify-out/graph.html
 .pytest_run/
+
+# briefs internos de trabajo (rutas locales)
+scripts/tarea_*.md

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/banner.png" alt="FrameAtlas — analyze videos, extract and organize visual references" width="100%"></p>
+<p align="center"><img src="assets/banner_en.png" alt="FrameAtlas — analyze videos, extract and organize visual references" width="100%"></p>
 
 <p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
 
