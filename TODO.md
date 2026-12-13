@@ -11,3 +11,5 @@ No añadir funciones nuevas al roadmap hasta cumplirlo.
 - [ ] Informe de evaluación de una colección real: nº de fotogramas por método, descartados por motivo, hoja de contacto de conservados vs. descartados, tiempos
 - [ ] Ajuste de umbrales con los casos reales; casos que fallan → KNOWN_ISSUES.md
 - [ ] Revisión de código y limpieza antes de ampliar
+
+**Colección de evaluación (la prepara el usuario):** vídeos de estilos de ilustración y animación variados. El informe debe poder compararse por vídeo/estilo: escenas detectadas vs. cortes esperados, duplicados agrupados, y qué se descarta por qué. Sin añadir funciones fuera de esto.
