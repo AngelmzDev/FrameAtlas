@@ -1,6 +1,6 @@
 export const t = {
   library: 'Biblioteca', jobs: 'Trabajos', gallery: 'Galería', report: 'Informe de evaluación',
-  import: 'Importar', paths: 'Rutas de vídeos o carpetas (una por línea)', importing: 'Importando…',
+  import: 'Importar', paths: 'Rutas de archivos o carpetas de tu disco, no enlaces (una por línea)', importing: 'Importando…',
   reference: 'Referencia', copy: 'Copia', noVideos: 'Aún no hay vídeos en la biblioteca.',
   libraryIntro: 'Importa tus vídeos para explorar y evaluar sus fotogramas.',
   tokenTitle: 'Pega tu token', tokenHint: 'Lo encontrarás en el archivo <home>/token.txt.',

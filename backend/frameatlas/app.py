@@ -147,6 +147,8 @@ def import_endpoint(body: ImportRequest) -> list[db.Video]:
     paths = [item.strip().strip('"\'').strip() for item in paths]  # tolerate quotes from Explorer's Copy as path
     if not all(path for path in paths):
         raise HTTPException(422, "Import paths cannot be empty")
+    if any(item.lower().startswith(("http://", "https://")) for item in paths):
+        raise HTTPException(400, "Links are not supported: FrameAtlas imports video files already on your disk. Paste the file or folder path (for example C:\\Videos\\clip.mp4).")
     try:
         return import_videos(paths, body.mode)
     except (ProbeError, OSError) as exc:
