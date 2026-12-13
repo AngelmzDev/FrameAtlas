@@ -15,4 +15,13 @@ Two modes over the **same services**: *standard* (simple UI) and *advanced* (nod
 - **C4 Intelligent tools.** Visual analysis, optional local-AI nodes, semantic search, advanced AI Context Builder (reference packs), sequence analysis, scene comparison, production reports.
 - **C5 Ecosystem.** Extension docs, batch automations and optional watched folders, shared workflows, optimization, distribution, real demo GIFs.
 
+### Cross-cutting requirements (approved 2026-12-13)
+Extensible, stable and efficient architecture takes priority over shipping many features quickly. Order of development is unchanged.
+- **Full traceability:** every result records which run, node, version, parameters, inputs and source video/timestamp produced it.
+- **Run history:** past runs and their exact configurations are kept, browsable, comparable and re-runnable.
+- **Resource estimation before running:** estimated time, disk, RAM/VRAM and number of frames per node, shown (as estimates) before the run starts; limits can block a run.
+- **Partial branch execution:** run only a chosen branch or "up to node N"; the rest stays untouched and cached.
+- **Human review points:** a run parks at `Human Review` nodes until the user approves, edits or discards; decisions are recorded in the history.
+- **Reproducibility record:** each run stores app, Python, FFmpeg and library versions, node versions and AI model id/hash. Reproducibility is best-effort and documented as such (GPU/driver and codec differences can change results).
+
 Nodes are added only when the underlying service exists. No placeholder nodes.

@@ -45,6 +45,13 @@ Directed acyclic graph. Validation before any run: unknown node/port, incompatib
 ## Cache
 Key = `sha256(node id, node version, canonical params, input content hashes, model id (AI nodes), schema version)`. Input hashes derive from the upstream cache keys and the frames' file/pHash hashes, so changing a parameter invalidates only that node and its descendants; unchanged upstream results are reused. Tables `workflow_runs`, `node_runs`, `node_cache`; UI and API for invalidate/clear; size-bounded and configurable.
 
+## Traceability, history, estimates, reproducibility
+- `workflow_runs` stores the full workflow snapshot (JSON), parameters, status, timings and an **environment record** (app version, Python, FFmpeg/FFprobe, library versions, node versions, AI model id + file hash, device used). `node_runs` stores per-node inputs (cache keys), outputs, logs and errors. Every produced frame/file keeps a **provenance link** (run → node → source video → timestamp).
+- Runs are immutable history: browse, compare configurations, re-run with the same snapshot. Reproducibility is best-effort (GPU, drivers and codecs may differ) and the record says what could differ.
+- **Estimation before running:** each `NodeSpec` exposes `estimate(ctx, inputs, params) -> {seconds, disk, ram, vram, items}` (cheap, no processing, based on metadata such as duration/fps/resolution). The engine aggregates it for the planned subgraph, shows it as an *estimate*, and can enforce user limits.
+- **Partial execution:** plan = target nodes + their required ancestors; cached ancestors are skipped; unrelated branches are not touched.
+- **Human review:** `awaiting_review` is persisted, survives restarts, and the decision (approve/edit/discard, who/when) is part of the run record.
+
 ## Workflow exchange format (JSON, versioned)
 ```json
 { "format": "frameatlas.workflow", "version": 1,
