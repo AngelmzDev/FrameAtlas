@@ -1,6 +1,6 @@
-<p align="center"><img src="assets/banner.png" alt="FrameAtlas — analiza vídeos, extrae y organiza referencias visuales" width="100%"></p>
+<p align="center"><a href="README.md"><b>🇬🇧 Read in English → README.md</b></a> &nbsp;·&nbsp; 🇪🇸 Español (estás aquí)</p>
 
-<p align="center"><a href="README.md">English</a> · <b>Español</b></p>
+<p align="center"><img src="assets/banner.png" alt="FrameAtlas — analiza vídeos, extrae y organiza referencias visuales" width="100%"></p>
 
 # FrameAtlas
 
